@@ -395,6 +395,25 @@ input::placeholder{color:#81768f}
       Conectando ao sistema...
     </p>
 
+    <div id="profileView" style="display:none;margin-top:14px;padding-top:16px;border-top:1px solid var(--line);text-align:left">
+      <h3 style="margin:0 0 5px">Meu perfil</h3>
+      <p id="profileEmail" style="color:var(--muted);font-size:13px;margin:0 0 12px"></p>
+
+      <label for="profileName" style="display:block;font-size:13px;margin:10px 0 5px">Nome ou apelido</label>
+      <input id="profileName" placeholder="Como deseja ser chamado?"
+        style="padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit">
+
+      <label for="profileInstagram" style="display:block;font-size:13px;margin:10px 0 5px">Instagram</label>
+      <input id="profileInstagram" placeholder="https://instagram.com/seuusuario"
+        style="padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit">
+
+      <label for="profileFacebook" style="display:block;font-size:13px;margin:10px 0 5px">Facebook</label>
+      <input id="profileFacebook" placeholder="Link do seu perfil no Facebook"
+        style="padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit">
+
+      <button id="saveProfileBtn" onclick="saveProfileEdits()" style="width:100%;margin-top:14px">Salvar alterações</button>
+    </div>
+
   </div>
 </section>
 
@@ -573,33 +592,90 @@ async function logoutUser() {
   }
 }
 
-async function updateAuthStatus() {
+async function loadProfile(user) {
+  const { data, error } = await supabaseClient
+    .from('profiles')
+    .select('display_name, instagram_url, facebook_url')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (error) throw error;
+
+  document.getElementById('profileName').value =
+    data?.display_name || user.user_metadata?.display_name || '';
+
+  document.getElementById('profileInstagram').value =
+    data?.instagram_url || '';
+
+  document.getElementById('profileFacebook').value =
+    data?.facebook_url || '';
+}
+
+async function saveProfileEdits() {
+  const button = document.getElementById('saveProfileBtn');
+  button.disabled = true;
+  showAuthStatus('Salvando seu perfil...');
+
   try {
     const client = await ensureSupabase();
+    const { data: sessionData, error: sessionError } = await client.auth.getSession();
+    if (sessionError) throw sessionError;
 
-    const { data, error } = await client.auth.getSession();
+    const user = sessionData.session?.user;
+    if (!user) throw new Error('Entre na sua conta novamente.');
+
+    const name = document.getElementById('profileName').value.trim();
+    const instagram = document.getElementById('profileInstagram').value.trim();
+    const facebook = document.getElementById('profileFacebook').value.trim();
+
+    if (!name) throw new Error('Informe seu nome ou apelido.');
+
+    const { error } = await client.from('profiles').upsert({
+      id: user.id,
+      display_name: name,
+      instagram_url: instagram || null,
+      facebook_url: facebook || null
+    }, { onConflict: 'id' });
 
     if (error) throw error;
 
+    showAuthStatus('Perfil atualizado com sucesso!');
+  } catch (error) {
+    showAuthStatus('Erro ao salvar perfil: ' + error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function updateAuthStatus() {
+  try {
+    const client = await ensureSupabase();
+    const { data, error } = await client.auth.getSession();
+    if (error) throw error;
+
     const user = data.session?.user || null;
+    const loggedIn = Boolean(user);
 
-    document.getElementById('logoutBtn').style.display =
-      user ? 'block' : 'none';
-
-    document.getElementById('registerBtn').style.display =
-      user ? 'none' : 'block';
-
-    document.getElementById('loginBtn').style.display =
-      user ? 'none' : 'block';
+    document.getElementById('logoutBtn').style.display = loggedIn ? 'block' : 'none';
+    document.getElementById('registerBtn').style.display = loggedIn ? 'none' : 'block';
+    document.getElementById('loginBtn').style.display = loggedIn ? 'none' : 'block';
+    document.getElementById('authName').style.display = loggedIn ? 'none' : 'block';
+    document.getElementById('authEmail').style.display = loggedIn ? 'none' : 'block';
+    document.getElementById('authPassword').style.display = loggedIn ? 'none' : 'block';
+    document.getElementById('authInstagram').style.display = loggedIn ? 'none' : 'block';
+    document.getElementById('authFacebook').style.display = loggedIn ? 'none' : 'block';
+    document.getElementById('profileView').style.display = loggedIn ? 'block' : 'none';
 
     if (user) {
-      showAuthStatus('Conectado: ' + user.email);
+      document.getElementById('profileEmail').textContent = user.email || '';
+      showAuthStatus('Conectado à sua conta.');
+      await loadProfile(user);
     } else {
       showAuthStatus('Você ainda não está conectado.');
     }
-
   } catch (error) {
     console.error('Erro ao verificar sessão:', error);
+    showAuthStatus('Erro ao carregar sua conta: ' + error.message);
   }
 }
 
@@ -609,21 +685,8 @@ async function initializeAuth() {
 
     await updateAuthStatus();
 
-    client.auth.onAuthStateChange((event, session) => {
-      const user = session?.user || null;
-
-      document.getElementById('logoutBtn').style.display =
-        user ? 'block' : 'none';
-
-      document.getElementById('registerBtn').style.display =
-        user ? 'none' : 'block';
-
-      document.getElementById('loginBtn').style.display =
-        user ? 'none' : 'block';
-
-      showAuthStatus(
-        user ? 'Conectado: ' + user.email : 'Você ainda não está conectado.'
-      );
+    client.auth.onAuthStateChange(() => {
+      updateAuthStatus();
     });
 
   } catch (error) {
