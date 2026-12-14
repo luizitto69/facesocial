@@ -368,24 +368,30 @@ input::placeholder{color:#81768f}
 
   <div style="display:grid;gap:10px">
 
-    <input id="authName" placeholder="Seu nome ou apelido" autocomplete="name"
-      style="padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit">
+    <div id="authForm">
+      <h3 id="authFormTitle" style="margin:0 0 4px;font-size:17px">Entrar na sua conta</h3>
 
-    <input id="authEmail" type="email" placeholder="Seu e-mail" autocomplete="email"
-      style="padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit">
+      <input id="authName" placeholder="Seu nome ou apelido" autocomplete="name"
+        style="display:none;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;margin-bottom:10px">
 
-    <input id="authPassword" type="password" placeholder="Sua senha (mínimo 6 caracteres)" autocomplete="new-password"
-      style="padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit">
+      <input id="authEmail" type="email" placeholder="Seu e-mail" autocomplete="email"
+        style="padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;margin-bottom:10px">
 
-    <input id="authInstagram" placeholder="Link do Instagram (opcional)"
-      style="padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit">
+      <input id="authPassword" type="password" placeholder="Sua senha" autocomplete="current-password"
+        style="padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;margin-bottom:10px">
 
-    <input id="authFacebook" placeholder="Link do Facebook (opcional)"
-      style="padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit">
+      <input id="authConfirmPassword" type="password" placeholder="Confirme sua senha"
+        autocomplete="new-password"
+        style="display:none;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;margin-bottom:10px">
 
-    <button id="registerBtn" onclick="registerUser()">Criar minha conta</button>
+      <button id="registerBtn" onclick="registerUser()" style="display:none;width:100%">Criar minha conta</button>
+      <button class="outline" id="loginBtn" onclick="loginUser()" style="width:100%">Entrar na minha conta</button>
 
-    <button class="outline" id="loginBtn" onclick="loginUser()">Entrar na minha conta</button>
+      <p id="authSwitchText" style="font-size:13px;color:var(--muted);text-align:center;margin:12px 0 0">
+        Ainda não tem conta?
+        <a href="#" onclick="showAuthMode('register');return false" style="color:#c084fc">Criar conta</a>
+      </p>
+    </div>
 
     <button class="outline" id="logoutBtn" onclick="logoutUser()" style="display:none">
       Sair da conta
@@ -480,16 +486,30 @@ function showAuthStatus(message) {
   document.getElementById('authStatus').textContent = message;
 }
 
+function showAuthMode(mode) {
+  const registering = mode === 'register';
+  document.getElementById('authFormTitle').textContent =
+    registering ? 'Criar uma conta' : 'Entrar na sua conta';
+  document.getElementById('authName').style.display = registering ? 'block' : 'none';
+  document.getElementById('authConfirmPassword').style.display = registering ? 'block' : 'none';
+  document.getElementById('registerBtn').style.display = registering ? 'block' : 'none';
+  document.getElementById('loginBtn').style.display = registering ? 'none' : 'block';
+  document.getElementById('authSwitchText').innerHTML = registering
+    ? 'Já tem uma conta? <a href="#" onclick="showAuthMode(\'login\');return false" style="color:#c084fc">Entrar</a>'
+    : 'Ainda não tem conta? <a href="#" onclick="showAuthMode(\'register\');return false" style="color:#c084fc">Criar conta</a>';
+  document.getElementById('authPassword').setAttribute(
+    'autocomplete', registering ? 'new-password' : 'current-password'
+  );
+}
+
 async function saveProfile(user) {
   const name = document.getElementById('authName').value.trim();
-  const instagram = document.getElementById('authInstagram').value.trim();
-  const facebook = document.getElementById('authFacebook').value.trim();
 
   const profile = {
     id: user.id,
     display_name: name || user.user_metadata?.display_name || 'Usuário',
-    instagram_url: instagram || null,
-    facebook_url: facebook || null
+    instagram_url: null,
+    facebook_url: null
   };
 
   const { error } = await supabaseClient
@@ -504,8 +524,15 @@ async function registerUser() {
   const email = document.getElementById('authEmail').value.trim();
   const password = document.getElementById('authPassword').value;
 
-  if (!name || !email || password.length < 6) {
-    showAuthStatus('Preencha nome, e-mail e senha com pelo menos 6 caracteres.');
+  const confirmPassword = document.getElementById('authConfirmPassword').value;
+
+  if (!name || !email || password.length < 6 || !confirmPassword) {
+    showAuthStatus('Preencha apelido, e-mail, senha e confirmação da senha.');
+    return;
+  }
+
+  if (password !== confirmPassword) {
+    showAuthStatus('As senhas não são iguais. Confira e tente novamente.');
     return;
   }
 
@@ -659,11 +686,7 @@ async function updateAuthStatus() {
     document.getElementById('logoutBtn').style.display = loggedIn ? 'block' : 'none';
     document.getElementById('registerBtn').style.display = loggedIn ? 'none' : 'block';
     document.getElementById('loginBtn').style.display = loggedIn ? 'none' : 'block';
-    document.getElementById('authName').style.display = loggedIn ? 'none' : 'block';
-    document.getElementById('authEmail').style.display = loggedIn ? 'none' : 'block';
-    document.getElementById('authPassword').style.display = loggedIn ? 'none' : 'block';
-    document.getElementById('authInstagram').style.display = loggedIn ? 'none' : 'block';
-    document.getElementById('authFacebook').style.display = loggedIn ? 'none' : 'block';
+    document.getElementById('authForm').style.display = loggedIn ? 'none' : 'block';
     document.getElementById('profileView').style.display = loggedIn ? 'block' : 'none';
 
     if (user) {
@@ -671,6 +694,7 @@ async function updateAuthStatus() {
       showAuthStatus('Conectado à sua conta.');
       await loadProfile(user);
     } else {
+      showAuthMode('login');
       showAuthStatus('Você ainda não está conectado.');
     }
   } catch (error) {
