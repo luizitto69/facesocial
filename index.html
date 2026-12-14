@@ -128,7 +128,32 @@ nav a{display:none}
 
 <!-- Biblioteca do Supabase adicionada -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+let supabaseClient = null;
 
+async function initializeSupabase() {
+  try {
+    const response = await fetch('/api/config', { cache: 'no-store' });
+
+    if (!response.ok) {
+      throw new Error('Erro ao carregar configuração');
+    }
+
+    const config = await response.json();
+
+    supabaseClient = window.supabase.createClient(
+      config.supabaseUrl,
+      config.supabaseKey
+    );
+
+    console.log('Supabase conectado!');
+  } catch (error) {
+    console.error('Erro ao conectar ao Supabase:', error);
+  }
+}
+
+initializeSupabase();
+</script>
 <script>
 const fileInput=document.getElementById('photo'),preview=document.getElementById('preview'),searchBtn=document.getElementById('searchBtn'),dropZone=document.getElementById('dropZone'),result=document.getElementById('result');
 
